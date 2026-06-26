@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Simple Math of Noise Cancellation</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+
+  <script src="https://polyfill.io/v3/polyfill.min.js?features=es6"></script>
+  <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: #070314;
+      color: #f3f4f6;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .bg-animation-container {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      top: 0;
+      left: 0;
+      overflow: hidden;
+      z-index: 1;
+      pointer-events: none;
+    }
+
+    .bg-glow {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(120px);
+      opacity: 0.25;
+      mix-blend-mode: screen;
+      animation: floatGlow 14s infinite alternate ease-in-out;
+    }
+
+    .glow-1 { width: 600px; height: 600px; background: radial-gradient(circle, #ec4899 0%, transparent 80%); top: -15%; right: 10%; }
+    .glow-2 { width: 700px; height: 700px; background: radial-gradient(circle, #8b5cf6 0%, transparent 80%); bottom: -10%; left: -5%; animation-delay: -5s; }
+    .glow-3 { width: 500px; height: 500px; background: radial-gradient(circle, #06b6d4 0%, transparent 80%); top: 30%; left: 20%; animation-duration: 20s; }
+
+    @keyframes floatGlow {
+      0% { transform: translateY(0px) scale(1) translate(0, 0); }
+      100% { transform: translateY(60px) scale(1.2) translate(20px, 30px); }
+    }
+
+    .grain-overlay {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      background-image: radial-gradient(rgba(255, 255, 255, 0.01) 1px, transparent 0);
+      background-size: 24px 24px;
+      z-index: 2;
+    }
+
+    .presentation {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      z-index: 10;
+      perspective: 1500px;
+    }
+
+    .slide {
+      width: 100%;
+      height: 100%;
+      display: none;
+      padding: 60px 100px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      opacity: 0;
+      transform: translateX(100px) scale(0.95) rotateY(-10deg);
+      transition: all 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .slide.active {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      opacity: 1;
+      transform: translateX(0) scale(1) rotateY(0deg);
+      overflow-y: auto;
+    }
+
+    .slide.active h2 { animation: slideDown 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards 0.1s; }
+    .slide.active p, .slide.active .content-grid, .slide.active .demo-wrapper { animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    @keyframes slideDown { from { opacity: 0; transform: translateY(-30px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes fadeInUp { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: translateY(0); } }
+
+    h1, h2, .slide-number { font-family: 'Space Grotesk', sans-serif; font-weight: 700; letter-spacing: -0.01em; }
+    h1 { font-size: 4.8rem; margin-bottom: 20px; background: linear-gradient(135deg, #ffffff 30%, #a78bfa, #ec4899); background-clip: text; -webkit-background-clip: text; color: transparent; -webkit-text-fill-color: transparent; }
+    h2 { font-size: 2.8rem; margin-bottom: 35px; color: #a78bfa; border-bottom: 2px solid rgba(167, 139, 250, 0.15); padding-bottom: 14px; width: 70%; text-align: center; opacity: 0; }
+    p, li { font-size: 1.25rem; line-height: 1.7; color: #cbd5e1; }
+    ul { margin-top: 15px; text-align: left; list-style-type: none; }
+    li { margin-bottom: 14px; position: relative; padding-left: 30px; }
+    li::before { content: "→"; position: absolute; left: 0; color: #ec4899; font-weight: bold; font-size: 1.2rem; top: -2px; }
+
+    .content-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 45px; width: 100%; max-width: 1200px; align-items: center; opacity: 0; }
+    .formula-container { background: rgba(15, 10, 30, 0.55); backdrop-filter: blur(20px); border: 1px solid rgba(167, 139, 250, 0.2); padding: 24px; border-radius: 20px; margin: 15px 0; width: 100%; text-align: center; }
+    .visual-panel { background: rgba(15, 10, 30, 0.45); backdrop-filter: blur(20px); border: 1px solid rgba(167, 139, 250, 0.15); border-radius: 24px; padding: 25px; display: flex; flex-direction: column; align-items: center; box-shadow: 0 30px 60px rgba(0,0,0,0.4); }
+    .visual-label { font-family: 'Space Grotesk', sans-serif; font-size: 0.75rem; color: #ec4899; text-transform: uppercase; letter-spacing: 0.12em; margin-bottom: 15px; font-weight: 700; }
+    .explainer-canvas { background: rgba(6, 3, 15, 0.7); border: 1px solid rgba(255, 255, 255, 0.05); border-radius: 16px; width: 100%; height: 180px; display: block; }
+
+    .controls { position: fixed; bottom: 35px; width: 100%; display: flex; justify-content: center; align-items: center; gap: 30px; z-index: 100; }
+    button { padding: 14px 38px; border: 1px solid rgba(167, 139, 250, 0.3); border-radius: 16px; background: rgba(167, 139, 250, 0.08); backdrop-filter: blur(10px); color: #a78bfa; font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 1rem; cursor: pointer; transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1); }
+    button:hover { background: #a78bfa; color: #070314; transform: translateY(-4px); box-shadow: 0 16px 35px rgba(167, 139, 250, 0.3); }
+    .audio-btn { background: rgba(239, 68, 68, 0.08); color: #ef4444; border-color: rgba(239, 68, 68, 0.3); margin-top: 15px; }
+    .audio-btn:hover { background: #ef4444; color: white; }
+    .audio-btn.playing { background: rgba(34, 197, 94, 0.12); color: #22c55e; border-color: rgba(34, 197, 94, 0.4); }
+
+    .slide-number { position: absolute; bottom: 40px; right: 60px; color: #4b5563; font-size: 1.1rem; }
+    .wave-box { display: flex; gap: 15px; margin-top: 25px; width: 100%; justify-content: center; }
+    .wave { padding: 15px 20px; background: rgba(15, 10, 30, 0.6); backdrop-filter: blur(10px); border-radius: 16px; font-size: 1rem; font-weight: 600; border: 1px solid rgba(255, 255, 255, 0.04); }
+    .highlight { color: #ec4899; font-weight: 600; }
+    .math-token { font-family: 'Space Grotesk', sans-serif; font-style: italic; color: #a78bfa; font-weight: 600; }
+
+    .demo-wrapper { display: flex; flex-direction: row; gap: 35px; width: 95%; max-width: 1200px; align-items: center; margin-top: 15px; opacity: 0; }
+    .sim-controls { background: rgba(12, 8, 24, 0.65); backdrop-filter: blur(24px); padding: 30px 25px; border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.05); display: flex; flex-direction: column; gap: 22px; width: 350px; box-shadow: 0 30px 60px rgba(0,0,0,0.5); }
+    .sim-controls div label { display: block; font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: #9ca3af; margin-bottom: 8px; }
+    .sim-controls input[type="range"] { width: 100%; accent-color: #a78bfa; cursor: pointer; }
+    .canvas-container { position: relative; flex-grow: 1; }
+    #waveCanvas { background: rgba(6, 3, 15, 0.9); border-radius: 24px; border: 2px solid rgba(167, 139, 250, 0.2); width: 100%; display: block; }
+  </style>
+</head>
+<body>
+
+  <div class="bg-animation-container">
+    <div class="bg-glow glow-1"></div>
+    <div class="bg-glow glow-2"></div>
+    <div class="bg-glow glow-3"></div>
+    <div class="grain-overlay"></div>
+  </div>
+
+  <div class="presentation">
+
+    <section class="slide active">
+      <h1>Noise Cancellation</h1>
+      <h2>Making Silence with Math</h2>
+      <p style="text-align: center; font-size: 1.3rem; max-width: 750px; margin-top: 15px;">
+        How headphones use the clever math of <span class="highlight">Fourier Series</span> and <span class="highlight">Transforms</span> to capture chaotic sounds and cancel them out completely.
+      </p>
+      <div class="slide-number">1 / 7</div>
+    </section>
+
+    <section class="slide">
+      <h2>How Noise Cancels Out</h2>
+      <div class="content-grid">
+        <div class="text-panel">
+          <ul>
+            <li><strong>Catching the Sound:</strong> Tiny microphones on your headphones listen to the background drone around you.</li>
+            <li><strong>Creating the Mirror:</strong> The chip immediately calculates an exact upside-down copy of that soundwave.</li>
+            <li><strong>The Magic Trap:</strong> When the original wave hits the upside-down wave inside your ear, they completely flatten each other out. This is called <span class="highlight">destructive interference</span>.</li>
+          </ul>
+          <div class="formula-container">
+            $$\text{Original Noise } f(t) + \text{Inverted Anti-Noise } (-f(t)) = 0 \text{ (Silence)}$$
+          </div>
+        </div>
+        <div class="visual-panel">
+          <div class="visual-label">Wave Crash: Making Silence</div>
+          <canvas id="slide2Canvas" class="explainer-canvas" width="450" height="180"></canvas>
+          <div class="wave-box">
+            <div class="wave" style="color: #06b6d4;">Noise Wave</div>
+            <div class="wave" style="color: #ec4899;">Anti-Wave Copy</div>
+          </div>
+        </div>
+      </div>
+      <div class="slide-number">2 / 7</div>
+    </section>
+
+    <section class="slide">
+      <h2>The Fourier Smoothie Machine</h2>
+      <div class="content-grid">
+        <div class="text-panel">
+          <p>
+            Real background noise looks chaotic and jagged. But the Fourier Series discovers a secret formula:
+          </p>
+          <ul>
+            <li><strong>The Separation:</strong> It proves that *any* repeating sound is just a stack of clean, smooth individual notes hidden together.</li>
+            <li><strong>The Recipe:</strong> It finds the exact mathematical "volume recipe" (<span class="math-token">a<sub>n</sub></span> and <span class="math-token">b<sub>n</sub></span>) of those hidden layers so the headphones know precisely what parts to delete.</li>
+          </ul>
+        </div>
+        <div class="visual-panel">
+          <div class="visual-label">Jagged Noise Built from Clean Notes</div>
+          <canvas id="slide3Canvas" class="explainer-canvas" width="450" height="180"></canvas>
+        </div>
+      </div>
+      <div class="slide-number">3 / 7</div>
+    </section>
+
+    <section class="slide" id="simulation-slide">
+      <h2>Live Sound Controller Experiment</h2>
+      <p style="font-size:1.1rem; margin-bottom: 5px; text-align: center;">Turn on the sound engine below to see and hear the audio waves fighting in real time.</p>
+
+      <div class="demo-wrapper">
+        <div class="sim-controls" id="controls-injection-point"></div>
+        <div class="canvas-container">
+          <canvas id="waveCanvas" width="750" height="320"></canvas>
+        </div>
+      </div>
+      <div class="slide-number">4 / 7</div>
+    </section>
+
+    <section class="slide">
+      <h2>The Fourier Transform Sniper</h2>
+      <div class="content-grid">
+        <div class="text-panel">
+          <p>
+            What happens if the noise changes unexpectedly, like an airplane engine revving up? A basic recipe fails. We need a live tracking dashboard:
+          </p>
+          <ul>
+            <li><strong>The Shift:</strong> Instead of watching sound bounce over time, the Transform tilts our view to watch sound frequencies.</li>
+            <li><strong>Target Spotted:</strong> It acts like a graphical equalizer. It instantly highlights a massive background spike (like a low engine rumble), allowing a precise digital filter to snip it away without ruining your music.</li>
+          </ul>
+        </div>
+        <div class="visual-panel">
+          <div class="visual-label">Time Wave (Left) vs. Frequency Dashboard Spikes (Right)</div>
+          <canvas id="slide5Canvas" class="explainer-canvas" width="450" height="180"></canvas>
+        </div>
+      </div>
+      <div class="slide-number">5 / 7</div>
+    </section>
+
+    <section class="slide">
+      <h2>Where This Math Lives</h2>
+      <ul style="max-width: 850px; width: 100%;">
+        <li><span class="highlight">Your Headphones:</span> Running over 1,000 equations every single second to keep your room quiet.</li>
+        <li><span class="highlight">Hospital MRIs:</span> Cleaning massive electrical engine vibrations out of body scans to give doctors a crisp image.</li>
+        <li><span class="highlight">Phone Calls:</span> Erasing background traffic and wind hiss so your friends only hear your clean voice.</li>
+      </ul>
+
+      <div class="wave-box" style="margin-top: 45px;">
+        <div class="wave">ANC Headphones</div>
+        <div class="wave">Medical Scans</div>
+        <div class="wave">Clear Voice Calls</div>
+      </div>
+      <div class="slide-number">6 / 7</div>
+    </section>
+
+    <section class="slide">
+      <h2>The Geometry of Silence</h2>
+      <p style="text-align: center; font-size: 1.3rem; max-width: 800px; line-height: 2;">
+        Fourier mathematics takes the chaotic, noisy sounds of our busy world, organizes them cleanly, and helps engineering design perfect silence.
+      </p>
+
+      <div class="formula-container" style="color: #ec4899; font-size: 1.6rem; font-weight: bold; max-width: 600px;">
+        Math + Engineering = Peace and Quiet
+      </div>
+
+      <p style="margin-top: 25px; font-size: 1.8rem; color: #a78bfa; font-weight: bold; font-family: 'Space Grotesk';">
+        Thank You!
+      </p>
+      <div class="slide-number">7 / 7</div>
+    </section>
+
+  </div>
+
+  <div class="controls">
+    <button onclick="prevSlide()">← Previous</button>
+    <button onclick="nextSlide()">Next →</button>
+  </div>
+
+  <script>
+    const slides = document.querySelectorAll('.slide');
+    let currentSlide = 0;
+
+    function showSlide(index) {
+      slides.forEach(slide => { slide.classList.remove('active'); slide.style.display = 'none'; });
+      slides[index].style.display = 'flex';
+      void slides[index].offsetWidth;
+      slides[index].classList.add('active');
+      if (window.MathJax) MathJax.typesetPromise();
+      if(index !== 3 && audioCtx) muteAudioEngine();
+    }
+
+    function nextSlide() { currentSlide = (currentSlide + 1) % slides.length; showSlide(currentSlide); }
+    function prevSlide() { currentSlide = (currentSlide - 1 + slides.length) % slides.length; showSlide(currentSlide); }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') nextSlide();
+      if (e.key === 'ArrowLeft') prevSlide();
+    });
+
+    // --- MAIN SIMULATOR SYSTEM POPULATION ---
+    const controlsContainer = document.getElementById('controls-injection-point');
+    controlsContainer.innerHTML = `
+      <div><label>Music / Voice Volume</label><input type="range" id="voiceAmpSlider" min="0" max="60" value="35"></div>
+      <div><label>Noise Hum Volume</label><input type="range" id="ampSlider" min="0" max="45" value="25"></div>
+      <div><label>Noise Hum Pitch</label><input type="range" id="freqSlider" min="3" max="12" value="6"></div>
+      <div><label>Headphone Anti-Noise Strength</label><input type="range" id="cancelSlider" min="0" max="100" value="0"></div>
+      <button id="audioToggleBtn" class="audio-btn" onclick="toggleAudioEngine()">Turn Audio Engine ON</button>
+    `;
+
+    const canvas = document.getElementById('waveCanvas');
+    const ctx = canvas.getContext('2d');
+    const voiceAmpSlider = document.getElementById('voiceAmpSlider');
+    const ampSlider = document.getElementById('ampSlider');
+    const freqSlider = document.getElementById('freqSlider');
+    const cancelSlider = document.getElementById('cancelSlider');
+    const audioToggleBtn = document.getElementById('audioToggleBtn');
+
+    let phase = 0;
+    let audioCtx = null, voiceOsc, noiseOsc1, noiseOsc2, noiseOsc3;
+    let voiceGain, noiseGain1, noiseGain2, noiseGain3, mainOutputGain, isPlaying = false;
+
+    function initAudioEngine() {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      voiceOsc = audioCtx.createOscillator(); voiceOsc.type = 'sine'; voiceOsc.frequency.value = 160; voiceGain = audioCtx.createGain();
+      noiseOsc1 = audioCtx.createOscillator(); noiseOsc1.type = 'sawtooth'; noiseOsc1.frequency.value = 90; noiseGain1 = audioCtx.createGain();
+      noiseOsc2 = audioCtx.createOscillator(); noiseOsc2.type = 'sine'; noiseOsc2.frequency.value = 225; noiseGain2 = audioCtx.createGain();
+      noiseOsc3 = audioCtx.createOscillator(); noiseOsc3.type = 'triangle'; noiseOsc3.frequency.value = 432; noiseGain3 = audioCtx.createGain();
+      mainOutputGain = audioCtx.createGain(); mainOutputGain.gain.value = 0.4;
+
+      voiceOsc.connect(voiceGain); noiseOsc1.connect(noiseGain1); noiseOsc2.connect(noiseGain2); noiseOsc3.connect(noiseGain3);
+      voiceGain.connect(mainOutputGain); noiseGain1.connect(mainOutputGain); noiseGain2.connect(mainOutputGain); noiseGain3.connect(mainOutputGain);
+      mainOutputGain.connect(audioCtx.destination);
+      voiceOsc.start(); noiseOsc1.start(); noiseOsc2.start(); noiseOsc3.start();
+      updateAudioParameters();
+    }
+
+    function updateAudioParameters() {
+      if (!audioCtx || !isPlaying) return;
+      const vAmp = Number(voiceAmpSlider.value) / 60, nAmp = Number(ampSlider.value) / 45, fVal = Number(freqSlider.value), cScale = 1 - (Number(cancelSlider.value) / 100);
+      const hz = 60 + (fVal * 6);
+      noiseOsc1.frequency.setTargetAtTime(hz, audioCtx.currentTime, 0.05);
+      noiseOsc2.frequency.setTargetAtTime(hz * 2.5, audioCtx.currentTime, 0.05);
+      noiseOsc3.frequency.setTargetAtTime(hz * 4.8, audioCtx.currentTime, 0.05);
+      voiceGain.gain.setTargetAtTime(vAmp * 0.35, audioCtx.currentTime, 0.04);
+      noiseGain1.gain.setTargetAtTime(nAmp * 0.18 * cScale, audioCtx.currentTime, 0.04);
+      noiseGain2.gain.setTargetAtTime(nAmp * 0.08 * cScale, audioCtx.currentTime, 0.04);
+      noiseGain3.gain.setTargetAtTime(nAmp * 0.04 * cScale, audioCtx.currentTime, 0.04);
+    }
+
+    function toggleAudioEngine() {
+      if (!audioCtx) { initAudioEngine(); isPlaying = true; audioToggleBtn.textContent = "Turn Audio Engine OFF"; audioToggleBtn.classList.add('playing'); return; }
+      if (isPlaying) { muteAudioEngine(); } else { audioCtx.resume(); isPlaying = true; audioToggleBtn.textContent = "Turn Audio Engine OFF"; audioToggleBtn.classList.add('playing'); updateAudioParameters(); }
+    }
+
+    function muteAudioEngine() {
+      if (!audioCtx) return;
+      voiceGain.gain.setValueAtTime(0, audioCtx.currentTime); noiseGain1.gain.setValueAtTime(0, audioCtx.currentTime); noiseGain2.gain.setValueAtTime(0, audioCtx.currentTime); noiseGain3.gain.setValueAtTime(0, audioCtx.currentTime);
+      isPlaying = false; audioToggleBtn.textContent = "Turn Audio Engine ON"; audioToggleBtn.classList.remove('playing');
+    }
+
+    [voiceAmpSlider, ampSlider, freqSlider, cancelSlider].forEach(s => s.addEventListener('input', updateAudioParameters));
+    function evaluateNoiseValue(x, baseAmp, baseFreq) {
+      const a = x * baseFreq + phase;
+      return baseAmp * Math.sin(a) + (baseAmp * 0.4) * Math.sin(a * 2.5 + 1.2) + (baseAmp * 0.15) * Math.sin(a * 4.8);
+    }
+
+    // --- INFOPANEL EXPLORATION CANVAS HOOKS ---
+    const s2Ctx = document.getElementById('slide2Canvas').getContext('2d');
+    const s3Ctx = document.getElementById('slide3Canvas').getContext('2d');
+    const s5Ctx = document.getElementById('slide5Canvas').getContext('2d');
+
+    function animate() {
+      // Slide 4 Live Layout Canvas
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(167, 139, 250, 0.03)'; ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+      for (let y = 0; y < canvas.height; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.beginPath(); ctx.moveTo(0, canvas.height/2); ctx.lineTo(canvas.width, canvas.height/2); ctx.stroke();
+
+      const vA = +voiceAmpSlider.value, nA = +ampSlider.value, nF = +freqSlider.value * 0.015, cS = +cancelSlider.value / 100, midY = canvas.height / 2;
+
+      ctx.beginPath(); ctx.strokeStyle = '#06b6d4'; ctx.lineWidth = 2.5;
+      for (let x = 0; x < canvas.width; x++) ctx.lineTo(x, midY + vA * Math.sin(x * 0.015 + phase * 0.5));
+      ctx.stroke();
+
+      ctx.beginPath(); ctx.strokeStyle = '#ec4899'; ctx.lineWidth = 1.5;
+      for (let x = 0; x < canvas.width; x++) ctx.lineTo(x, (midY - 80) + evaluateNoiseValue(x, nA, nF));
+      ctx.stroke();
+
+      ctx.beginPath(); ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 1.5;
+      for (let x = 0; x < canvas.width; x++) ctx.lineTo(x, (midY + 80) + (-evaluateNoiseValue(x, nA, nF) * cS));
+      ctx.stroke();
+
+      ctx.beginPath(); ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3.5;
+      for (let x = 0; x < canvas.width; x++) {
+        const v = vA * Math.sin(x * 0.015 + phase * 0.5), n = evaluateNoiseValue(x, nA, nF);
+        ctx.lineTo(x, midY + v + n + (-n * cS));
+      }
+      ctx.stroke();
+
+      ctx.font = '700 11px \'Space Grotesk\', sans-serif';
+      ctx.fillStyle = '#06b6d4'; ctx.fillText('Target Music Track / Voice', 15, midY - 15);
+      ctx.fillStyle = '#ec4899'; ctx.fillText('External Environmental Noise f(t)', 15, midY - 120);
+      ctx.fillStyle = '#22c55e'; ctx.fillText('Headphone Inverted Anti-Noise -f(t)', 15, midY + 120);
+      ctx.fillStyle = '#facc15'; ctx.fillText('Final Audio Reaching Your Ears', 15, midY + 30);
+
+      // Slide 2: Simple Phase Cancellation View
+      s2Ctx.clearRect(0, 0, 450, 180);
+      s2Ctx.strokeStyle = 'rgba(255,255,255,0.06)'; s2Ctx.beginPath(); s2Ctx.moveTo(0,90); s2Ctx.lineTo(450,90); s2Ctx.stroke();
+      s2Ctx.lineWidth = 2.5; s2Ctx.strokeStyle = '#06b6d4'; s2Ctx.beginPath();
+      for(let x=0; x<450; x++) s2Ctx.lineTo(x, 90 + 35 * Math.sin(x*0.04 + phase)); s2Ctx.stroke();
+      s2Ctx.strokeStyle = '#ec4899'; s2Ctx.beginPath();
+      for(let x=0; x<450; x++) s2Ctx.lineTo(x, 90 - 35 * Math.sin(x*0.04 + phase)); s2Ctx.stroke();
+
+      // Slide 3: Harmonic Composition Stack
+      s3Ctx.clearRect(0, 0, 450, 180); s3Ctx.lineWidth = 1; s3Ctx.strokeStyle = 'rgba(167, 139, 250, 0.2)';
+      s3Ctx.beginPath(); for(let x=0; x<450; x++) s3Ctx.lineTo(x, 30 + 12*Math.sin(x*0.035 + phase)); s3Ctx.stroke();
+      s3Ctx.beginPath(); for(let x=0; x<450; x++) s3Ctx.lineTo(x, 65 + 8*Math.sin(x*0.08 + phase*1.4)); s3Ctx.stroke();
+      s3Ctx.lineWidth = 3; s3Ctx.strokeStyle = '#a78bfa'; s3Ctx.beginPath();
+      for(let x=0; x<450; x++) s3Ctx.lineTo(x, 125 + (12*Math.sin(x*0.035 + phase) + 8*Math.sin(x*0.08 + phase*1.4))); s3Ctx.stroke();
+
+      // Slide 5: Time Domain vs Active Transform Dashboard View
+      s5Ctx.clearRect(0, 0, 450, 180);
+      s5Ctx.strokeStyle = 'rgba(255,255,255,0.1)'; s5Ctx.beginPath(); s5Ctx.moveTo(215, 15); s5Ctx.lineTo(215, 165); s5Ctx.stroke();
+      s5Ctx.lineWidth = 2; s5Ctx.strokeStyle = '#06b6d4'; s5Ctx.beginPath();
+      for(let x=0; x<190; x++) s5Ctx.lineTo(x+10, 90 + (22 * Math.sin(x*0.06 + phase) + 7 * Math.sin(x*0.18 + phase*1.5))); s5Ctx.stroke();
+      s5Ctx.lineWidth = 5; s5Ctx.strokeStyle = '#ec4899';
+      let b1 = Math.abs(Math.sin(phase * 0.25)) * 25, b2 = Math.abs(Math.cos(phase * 0.4)) * 14;
+      s5Ctx.beginPath(); s5Ctx.moveTo(260, 150); s5Ctx.lineTo(260, 45 + b1); s5Ctx.stroke();
+      s5Ctx.beginPath(); s5Ctx.moveTo(330, 150); s5Ctx.lineTo(330, 80 + b2); s5Ctx.stroke();
+      s5Ctx.beginPath(); s5Ctx.moveTo(400, 150); s5Ctx.lineTo(400, 115); s5Ctx.stroke();
+
+      phase += 0.04;
+      requestAnimationFrame(animate);
+    }
+    animate();
+  </script>
+</body>
+</html>
